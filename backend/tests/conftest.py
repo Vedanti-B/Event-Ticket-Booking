@@ -89,3 +89,13 @@ def user_headers(client):
         "/api/auth/register", json={"name": "Normal User", **USER_CREDENTIALS}
     )
     return _auth_header(client, USER_CREDENTIALS)
+
+OTHER_USER_CREDENTIALS = {"email": "other@example.com", "password": "OtherPass123"}
+
+
+@pytest.fixture()
+def other_user_headers(client):
+    client.post(
+        "/api/auth/register", json={"name": "Other User", **OTHER_USER_CREDENTIALS}
+    )
+    return _auth_header(client, OTHER_USER_CREDENTIALS)
