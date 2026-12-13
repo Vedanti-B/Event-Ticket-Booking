@@ -82,3 +82,6 @@ pytest -q
   before the corresponding functionality, run to confirm they failed (red),
   and then the minimum implementation was added to make them pass (green),
   followed by refactoring.
+
+  
+This project is licensed under the MIT License. 
