@@ -2,7 +2,7 @@ import os
 import tempfile
 from pathlib import Path
 from app.auth import hash_password
-from app.models import User
+from app.models import ROLE_ADMIN, User
 # These must be set BEFORE any app module is imported, so the test suite never
 # depends on backend/.env and can never touch the real event_booking.db.
 # (load_dotenv() does not override variables that are already set.)
