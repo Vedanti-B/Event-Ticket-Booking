@@ -12,6 +12,12 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
+ROLE_USER = "user"
+ROLE_ADMIN = "admin"
+BOOKING_CONFIRMED = "confirmed"
+BOOKING_CANCELLED = "cancelled"
+
+
 class User(Base):
     __tablename__ = "users"
 
@@ -19,7 +25,7 @@ class User(Base):
     name: Mapped[str] = mapped_column(String(100))
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
     hashed_password: Mapped[str] = mapped_column(String(255))
-    role: Mapped[str] = mapped_column(String(20), default="user")
+    role: Mapped[str] = mapped_column(String(20), default=ROLE_USER)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     bookings: Mapped[list["Booking"]] = relationship(back_populates="user")
@@ -68,7 +74,7 @@ class Booking(Base):
     event_id: Mapped[int] = mapped_column(ForeignKey("events.id"), index=True)
     tickets: Mapped[int]
     booking_date: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
-    status: Mapped[str] = mapped_column(String(20), default="confirmed", index=True)
+    status: Mapped[str] = mapped_column(String(20), default=BOOKING_CONFIRMED, index=True)
 
     event: Mapped["Event"] = relationship(back_populates="bookings")
     user: Mapped["User"] = relationship(back_populates="bookings")

@@ -14,7 +14,15 @@ from app.auth import (
     verify_password,
 )
 from app.database import get_db
-from app.models import Booking, Event, User, utcnow
+from app.models import (
+    BOOKING_CANCELLED,
+    BOOKING_CONFIRMED,
+    ROLE_USER,
+    Booking,
+    Event,
+    User,
+    utcnow,
+)
 from app.schemas import (
     AddSeats,
     BookingCreate,
@@ -47,7 +55,7 @@ def register(payload: UserCreate, db: Session = Depends(get_db)):
         name=payload.name,
         email=email,
         hashed_password=hash_password(payload.password),
-        role="user",
+        role=ROLE_USER,
     )
     db.add(user)
     try:
@@ -89,6 +97,9 @@ def _get_event_or_404(db: Session, event_id: int) -> Event:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Event not found")
     return event
 
+def _upcoming_events():
+    """Base query for events that have not happened yet."""
+    return select(Event).where(Event.event_datetime > utcnow())
 
 @events_router.post("", response_model=EventOut, status_code=status.HTTP_201_CREATED)
 def create_event(
@@ -124,11 +135,9 @@ def list_events(
     db: Session = Depends(get_db),
     _user: User = Depends(get_current_user),
 ):
-    stmt = (
-        select(Event)
-        .where(Event.event_datetime > utcnow())
-        .order_by(Event.event_datetime, Event.id)
-    )
+    stmt = _upcoming_events().order_by(Event.event_datetime, Event.id)
+
+
     return db.scalars(stmt).all()
 
 
@@ -144,7 +153,7 @@ def search_events(
     db: Session = Depends(get_db),
     _user: User = Depends(get_current_user),
 ):
-    stmt = select(Event).where(Event.event_datetime > utcnow())
+    stmt = _upcoming_events()
 
     if name:
         stmt = stmt.where(Event.name.icontains(name, autoescape=True))
@@ -205,7 +214,7 @@ def delete_event(
     active_bookings = db.scalar(
         select(func.count())
         .select_from(Booking)
-        .where(Booking.event_id == event_id, Booking.status == "confirmed")
+        .where(Booking.event_id == event_id, Booking.status == BOOKING_CONFIRMED)
     )
     if active_bookings:
         raise HTTPException(
@@ -251,7 +260,7 @@ def book_event(
         user_id=current_user.id,
         event_id=event_id,
         tickets=payload.tickets,
-        status="confirmed",
+        status=BOOKING_CONFIRMED,
     )
     db.add(booking)
     db.commit()
@@ -317,7 +326,7 @@ def cancel_booking(
     result = db.execute(
         update(Booking)
         .where(Booking.id == booking_id, Booking.status == "confirmed")
-        .values(status="cancelled")
+        .values(status=BOOKING_CANCELLED)
         .execution_options(synchronize_session=False)
     )
     if result.rowcount == 0:
