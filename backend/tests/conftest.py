@@ -1,7 +1,8 @@
 import os
 import tempfile
 from pathlib import Path
-
+from app.auth import hash_password
+from app.models import User
 # These must be set BEFORE any app module is imported, so the test suite never
 # depends on backend/.env and can never touch the real event_booking.db.
 # (load_dotenv() does not override variables that are already set.)
@@ -58,3 +59,33 @@ def client(session_factory):
     # is intentionally not run in tests.
     yield TestClient(app)
     app.dependency_overrides.clear()
+
+ADMIN_CREDENTIALS = {"email": "admin@example.com", "password": "AdminPass123"}
+USER_CREDENTIALS = {"email": "user@example.com", "password": "UserPass123"}
+
+
+def _auth_header(client, credentials):
+    response = client.post("/api/auth/login", json=credentials)
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+
+@pytest.fixture()
+def admin_headers(client, db_session):
+    db_session.add(
+        User(
+            name="Admin",
+            email=ADMIN_CREDENTIALS["email"],
+            hashed_password=hash_password(ADMIN_CREDENTIALS["password"]),
+            role="admin",
+        )
+    )
+    db_session.commit()
+    return _auth_header(client, ADMIN_CREDENTIALS)
+
+
+@pytest.fixture()
+def user_headers(client):
+    client.post(
+        "/api/auth/register", json={"name": "Normal User", **USER_CREDENTIALS}
+    )
+    return _auth_header(client, USER_CREDENTIALS)
