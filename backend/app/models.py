@@ -1,8 +1,8 @@
 from datetime import datetime, timezone
 from decimal import Decimal
 
-from sqlalchemy import CheckConstraint, DateTime, Numeric, String
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Numeric, String
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
 
@@ -21,6 +21,8 @@ class User(Base):
     hashed_password: Mapped[str] = mapped_column(String(255))
     role: Mapped[str] = mapped_column(String(20), default="user")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    bookings: Mapped[list["Booking"]] = relationship(back_populates="user")
 
 
 class Event(Base):
@@ -44,3 +46,29 @@ class Event(Base):
     total_seats: Mapped[int]
     available_seats: Mapped[int]
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    # Deleting an event also deletes its (cancelled) bookings. The route refuses
+    # to delete an event that still has confirmed bookings.
+    bookings: Mapped[list["Booking"]] = relationship(
+        back_populates="event", cascade="all, delete-orphan"
+    )
+
+
+class Booking(Base):
+    __tablename__ = "bookings"
+    __table_args__ = (
+        CheckConstraint("tickets > 0", name="ck_bookings_tickets_positive"),
+        CheckConstraint(
+            "status IN ('confirmed', 'cancelled')", name="ck_bookings_valid_status"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    event_id: Mapped[int] = mapped_column(ForeignKey("events.id"), index=True)
+    tickets: Mapped[int]
+    booking_date: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    status: Mapped[str] = mapped_column(String(20), default="confirmed", index=True)
+
+    event: Mapped["Event"] = relationship(back_populates="bookings")
+    user: Mapped["User"] = relationship(back_populates="bookings")

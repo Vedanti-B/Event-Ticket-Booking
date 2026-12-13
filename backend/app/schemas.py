@@ -140,3 +140,24 @@ class EventOut(BaseModel):
     total_seats: int
     available_seats: int
     created_at: datetime
+
+
+# ---------- Bookings ----------
+
+class BookingCreate(BaseModel):
+    tickets: int = Field(ge=1)
+
+
+class AddSeats(BaseModel):
+    seats: int = Field(ge=1)
+
+
+class BookingOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    event_id: int
+    tickets: int
+    booking_date: datetime
+    status: str
+    event: EventOut

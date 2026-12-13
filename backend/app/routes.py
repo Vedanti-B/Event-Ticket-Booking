@@ -2,9 +2,9 @@ from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.auth import (
     create_access_token,
@@ -14,8 +14,11 @@ from app.auth import (
     verify_password,
 )
 from app.database import get_db
-from app.models import Event, User, utcnow
+from app.models import Booking, Event, User, utcnow
 from app.schemas import (
+    AddSeats,
+    BookingCreate,
+    BookingOut,
     EventCreate,
     EventOut,
     EventUpdate,
@@ -27,6 +30,7 @@ from app.schemas import (
 
 auth_router = APIRouter(prefix="/api/auth", tags=["auth"])
 events_router = APIRouter(prefix="/api/events", tags=["events"])
+bookings_router = APIRouter(prefix="/api/bookings", tags=["bookings"])
 
 
 # ---------- Auth ----------
@@ -197,6 +201,135 @@ def delete_event(
     _admin: User = Depends(require_admin),
 ):
     event = _get_event_or_404(db, event_id)
-    db.delete(event)
+
+    active_bookings = db.scalar(
+        select(func.count())
+        .select_from(Booking)
+        .where(Booking.event_id == event_id, Booking.status == "confirmed")
+    )
+    if active_bookings:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Cannot delete an event that has active bookings"
+        )
+
+    db.delete(event)  # cancelled bookings are removed by the relationship cascade
     db.commit()
     return {"detail": "Event deleted"}
+
+
+# ---------- Booking ----------
+
+@events_router.post(
+    "/{event_id}/book", response_model=BookingOut, status_code=status.HTTP_201_CREATED
+)
+def book_event(
+    event_id: int,
+    payload: BookingCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    event = _get_event_or_404(db, event_id)
+
+    if event.event_datetime <= utcnow():
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Cannot book a past event")
+
+    # Atomic seat reservation: the database decides whether enough seats remain,
+    # in a single statement. No check-then-update gap exists for another request
+    # to slip into.
+    result = db.execute(
+        update(Event)
+        .where(Event.id == event_id, Event.available_seats >= payload.tickets)
+        .values(available_seats=Event.available_seats - payload.tickets)
+        .execution_options(synchronize_session=False)
+    )
+    if result.rowcount == 0:
+        db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "Not enough seats available")
+
+    # Same transaction: if this insert fails, the seat update is rolled back too.
+    booking = Booking(
+        user_id=current_user.id,
+        event_id=event_id,
+        tickets=payload.tickets,
+        status="confirmed",
+    )
+    db.add(booking)
+    db.commit()
+    db.refresh(booking)
+    return booking
+
+
+@events_router.post("/{event_id}/add-seats", response_model=EventOut)
+def add_seats(
+    event_id: int,
+    payload: AddSeats,
+    db: Session = Depends(get_db),
+    _admin: User = Depends(require_admin),
+):
+    _get_event_or_404(db, event_id)
+
+    # Atomic increment: concurrent bookings or add-seats calls cannot overwrite each other.
+    db.execute(
+        update(Event)
+        .where(Event.id == event_id)
+        .values(
+            total_seats=Event.total_seats + payload.seats,
+            available_seats=Event.available_seats + payload.seats,
+        )
+        .execution_options(synchronize_session=False)
+    )
+    db.commit()
+    return db.get(Event, event_id)
+
+
+@bookings_router.get("/me", response_model=list[BookingOut])
+def my_bookings(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    stmt = (
+        select(Booking)
+        .where(Booking.user_id == current_user.id)  # only the caller's own bookings
+        .options(selectinload(Booking.event))
+        .order_by(Booking.id.desc())
+    )
+    return db.scalars(stmt).all()
+
+
+@bookings_router.post("/{booking_id}/cancel", response_model=BookingOut)
+def cancel_booking(
+    booking_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    booking = db.get(Booking, booking_id)
+    if booking is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Booking not found")
+    if booking.user_id != current_user.id:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, "You can only cancel your own bookings"
+        )
+
+    event_id, tickets = booking.event_id, booking.tickets
+
+    # Atomic state flip: only one request can move confirmed -> cancelled, so the
+    # seats below are restored exactly once even if two cancel requests race.
+    result = db.execute(
+        update(Booking)
+        .where(Booking.id == booking_id, Booking.status == "confirmed")
+        .values(status="cancelled")
+        .execution_options(synchronize_session=False)
+    )
+    if result.rowcount == 0:
+        db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "Booking is already cancelled")
+
+    db.execute(
+        update(Event)
+        .where(Event.id == event_id)
+        .values(available_seats=Event.available_seats + tickets)
+        .execution_options(synchronize_session=False)
+    )
+    db.commit()  # status change and seat restore commit together
+    db.refresh(booking)
+    return booking
