@@ -1,6 +1,6 @@
 from datetime import timedelta
 
-from app.auth import verify_password
+from app.auth import create_access_token, verify_password
 from app.models import User
 
 VALID_USER = {
@@ -136,7 +136,7 @@ def test_protected_route_with_valid_token_returns_current_user(client):
 
 
 def test_protected_route_with_expired_token_returns_401(client):
-    from app.auth import create_access_token
+    
 
     register(client)
     expired = create_access_token(

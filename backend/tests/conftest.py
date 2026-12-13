@@ -1,10 +1,24 @@
-import pytest
-from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
+import os
+import tempfile
+from pathlib import Path
 
-from app.database import Base, get_db
-from app.main import app
+# These must be set BEFORE any app module is imported, so the test suite never
+# depends on backend/.env and can never touch the real event_booking.db.
+# (load_dotenv() does not override variables that are already set.)
+os.environ["JWT_SECRET_KEY"] = "test-secret-key-used-only-by-the-test-suite-0123456789"
+os.environ["JWT_ALGORITHM"] = "HS256"
+os.environ["ACCESS_TOKEN_EXPIRE_MINUTES"] = "60"
+os.environ["DATABASE_URL"] = "sqlite:///" + (
+    Path(tempfile.gettempdir()) / "event_booking_pytest_guard.db"
+).as_posix()
+
+import pytest  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+from sqlalchemy import create_engine  # noqa: E402
+from sqlalchemy.orm import sessionmaker  # noqa: E402
+
+from app.database import Base, get_db  # noqa: E402
+from app.main import app  # noqa: E402
 
 
 @pytest.fixture()
@@ -40,6 +54,7 @@ def client(session_factory):
             db.close()
 
     app.dependency_overrides[get_db] = override_get_db
-    with TestClient(app) as test_client:
-        yield test_client
+    # No "with" block: app startup (which creates tables on the real engine)
+    # is intentionally not run in tests.
+    yield TestClient(app)
     app.dependency_overrides.clear()
