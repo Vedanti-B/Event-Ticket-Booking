@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Event Ticket Booking</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Event Ticket Booking</div>
+    <nav id="nav" class="nav hidden">
+      <button type="button" data-view="events">Events</button>
+      <button type="button" data-view="bookings">My Bookings</button>
+      <button type="button" data-view="admin" id="nav-admin" class="hidden">Admin</button>
+    </nav>
+    <div id="userbox" class="userbox hidden">
+      <span id="user-label"></span>
+      <button type="button" id="logout-btn" class="btn btn-secondary">Log out</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="message" class="message hidden" role="status" aria-live="polite"></div>
+
+    <!-- Login / Register -->
+    <section id="view-auth" class="view hidden">
+      <div class="card auth-card">
+        <div id="login-panel">
+          <h2>Log in</h2>
+          <form id="login-form">
+            <label>Email
+              <input id="login-email" type="email" required autocomplete="username">
+            </label>
+            <label>Password
+              <input id="login-password" type="password" required autocomplete="current-password">
+            </label>
+            <button type="submit" class="btn">Log in</button>
+          </form>
+          <p class="muted">No account yet? <a href="#" id="show-register">Register</a></p>
+        </div>
+
+        <div id="register-panel" class="hidden">
+          <h2>Create an account</h2>
+          <form id="register-form">
+            <label>Name
+              <input id="reg-name" type="text" required maxlength="100" autocomplete="name">
+            </label>
+            <label>Email
+              <input id="reg-email" type="email" required autocomplete="username">
+            </label>
+            <label>Password (min. 8 characters)
+              <input id="reg-password" type="password" required minlength="8" maxlength="128" autocomplete="new-password">
+            </label>
+            <button type="submit" class="btn">Register</button>
+          </form>
+          <p class="muted">Already registered? <a href="#" id="show-login">Log in</a></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Events -->
+    <section id="view-events" class="view hidden">
+      <h2>Upcoming events</h2>
+      <form id="filters" class="card filters">
+        <label>Name <input id="f-name" type="text" placeholder="e.g. Music"></label>
+        <label>Venue <input id="f-venue" type="text" placeholder="e.g. Arena"></label>
+        <label>Category
+          <select id="f-category">
+            <option value="">All categories</option>
+            <option>Concert</option>
+            <option>Conference</option>
+            <option>Sports</option>
+            <option>Theatre</option>
+            <option>Other</option>
+          </select>
+        </label>
+        <label>From date <input id="f-date-from" type="date"></label>
+        <label>To date <input id="f-date-to" type="date"></label>
+        <label>Min price <input id="f-min-price" type="number" min="0" step="0.01"></label>
+        <label>Max price <input id="f-max-price" type="number" min="0" step="0.01"></label>
+        <div class="filter-actions">
+          <button type="submit" class="btn">Search</button>
+          <button type="button" id="filters-reset" class="btn btn-secondary">Reset</button>
+        </div>
+      </form>
+      <p id="events-status" class="status"></p>
+      <div id="events-list" class="grid"></div>
+    </section>
+
+    <!-- My bookings -->
+    <section id="view-bookings" class="view hidden">
+      <h2>My bookings</h2>
+      <p id="bookings-status" class="status"></p>
+      <div id="bookings-list" class="grid"></div>
+    </section>
+
+    <!-- Admin dashboard -->
+    <section id="view-admin" class="view hidden">
+      <h2>Admin dashboard</h2>
+      <form id="event-form" class="card event-form">
+        <h3 id="event-form-title">Create event</h3>
+        <input type="hidden" id="ev-id">
+        <label>Event code <input id="ev-code" type="text" required maxlength="50"></label>
+        <label>Name <input id="ev-name" type="text" required maxlength="200"></label>
+        <label>Venue <input id="ev-venue" type="text" required maxlength="200"></label>
+        <label>Category
+          <select id="ev-category" required>
+            <option>Concert</option>
+            <option>Conference</option>
+            <option>Sports</option>
+            <option>Theatre</option>
+            <option>Other</option>
+          </select>
+        </label>
+        <label>Date and time <input id="ev-datetime" type="datetime-local" required></label>
+        <label>Ticket price <input id="ev-price" type="number" min="0" step="0.01" required></label>
+        <label>Total seats <input id="ev-seats" type="number" min="1" step="1" required></label>
+        <div class="filter-actions">
+          <button type="submit" id="ev-submit" class="btn">Create event</button>
+          <button type="button" id="ev-cancel-edit" class="btn btn-secondary hidden">Cancel edit</button>
+        </div>
+      </form>
+
+      <h3>Upcoming events</h3>
+      <p id="admin-status" class="status"></p>
+      <div class="table-wrap">
+        <table id="admin-table" class="table hidden">
+          <thead>
+            <tr>
+              <th>Code</th><th>Name</th><th>Date</th><th>Price</th>
+              <th>Seats (free / total)</th><th>Add seats</th><th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="admin-body"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/script.js"></script>
+</body>
+</html>
