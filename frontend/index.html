@@ -4,101 +4,149 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Event Ticket Booking</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">Event Ticket Booking</div>
-    <nav id="nav" class="nav hidden">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="9" fill="#5B3DF5"/>
+        <path fill="#fff" d="M8 11.5A1.5 1.5 0 0 1 9.5 10h13a1.5 1.5 0 0 1 1.5 1.5v2a2.5 2.5 0 0 0 0 5v2a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 8 20.5v-2a2.5 2.5 0 0 0 0-5z"/>
+      </svg>
+      <span>Event Ticket Booking</span>
+    </div>
+
+    <nav id="nav" class="nav hidden" aria-label="Main">
       <button type="button" data-view="events">Events</button>
-      <button type="button" data-view="bookings">My Bookings</button>
+      <button type="button" data-view="bookings">My bookings</button>
       <button type="button" data-view="admin" id="nav-admin" class="hidden">Admin</button>
     </nav>
+
     <div id="userbox" class="userbox hidden">
-      <span id="user-label"></span>
-      <button type="button" id="logout-btn" class="btn btn-secondary">Log out</button>
+      <span id="avatar" class="avatar" aria-hidden="true"></span>
+      <span class="user-text">
+        <span id="user-name"></span>
+        <span id="user-role" class="user-role"></span>
+      </span>
+      <button type="button" id="logout-btn" class="btn btn-secondary btn-small">Log out</button>
     </div>
   </header>
 
+  <div id="message" class="message hidden" role="status" aria-live="polite"></div>
+
   <main class="container">
-    <div id="message" class="message hidden" role="status" aria-live="polite"></div>
-
-    <!-- Login / Register -->
+    <!-- Log in / Register -->
     <section id="view-auth" class="view hidden">
-      <div class="card auth-card">
-        <div id="login-panel">
-          <h2>Log in</h2>
-          <form id="login-form">
-            <label>Email
-              <input id="login-email" type="email" required autocomplete="username">
-            </label>
-            <label>Password
-              <input id="login-password" type="password" required autocomplete="current-password">
-            </label>
-            <button type="submit" class="btn">Log in</button>
-          </form>
-          <p class="muted">No account yet? <a href="#" id="show-register">Register</a></p>
-        </div>
+      <div class="auth-layout">
+        <aside class="auth-art">
+          <ul class="cat-pills" aria-label="Event categories">
+            <li class="cat-Concert">Concerts</li>
+            <li class="cat-Conference">Conferences</li>
+            <li class="cat-Sports">Sports</li>
+            <li class="cat-Theatre">Theatre</li>
+          </ul>
+          <h1>Seats for the events you care about</h1>
+          <p>Browse what's on, choose how many tickets you need, and manage every booking in one place.</p>
+        </aside>
 
-        <div id="register-panel" class="hidden">
-          <h2>Create an account</h2>
-          <form id="register-form">
-            <label>Name
-              <input id="reg-name" type="text" required maxlength="100" autocomplete="name">
-            </label>
-            <label>Email
-              <input id="reg-email" type="email" required autocomplete="username">
-            </label>
-            <label>Password (min. 8 characters)
-              <input id="reg-password" type="password" required minlength="8" maxlength="128" autocomplete="new-password">
-            </label>
-            <button type="submit" class="btn">Register</button>
-          </form>
-          <p class="muted">Already registered? <a href="#" id="show-login">Log in</a></p>
+        <div class="auth-forms">
+          <div id="login-panel">
+            <h2>Log in</h2>
+            <p class="muted">Welcome back. Enter your details to continue.</p>
+            <form id="login-form">
+              <label>Email
+                <input id="login-email" type="email" required autocomplete="username">
+              </label>
+              <label>Password
+                <input id="login-password" type="password" required autocomplete="current-password">
+              </label>
+              <button type="submit" class="btn btn-block">Log in</button>
+            </form>
+            <p class="muted">New here? <a href="#" id="show-register">Create an account</a></p>
+          </div>
+
+          <div id="register-panel" class="hidden">
+            <h2>Create your account</h2>
+            <p class="muted">It takes a minute. You can book right after.</p>
+            <form id="register-form">
+              <label>Name
+                <input id="reg-name" type="text" required maxlength="100" autocomplete="name">
+              </label>
+              <label>Email
+                <input id="reg-email" type="email" required autocomplete="username">
+              </label>
+              <label>Password (at least 8 characters)
+                <input id="reg-password" type="password" required minlength="8" maxlength="128" autocomplete="new-password">
+              </label>
+              <button type="submit" class="btn btn-block">Create account</button>
+            </form>
+            <p class="muted">Already registered? <a href="#" id="show-login">Log in</a></p>
+          </div>
         </div>
       </div>
     </section>
 
     <!-- Events -->
     <section id="view-events" class="view hidden">
-      <h2>Upcoming events</h2>
-      <form id="filters" class="card filters">
-        <label>Name <input id="f-name" type="text" placeholder="e.g. Music"></label>
-        <label>Venue <input id="f-venue" type="text" placeholder="e.g. Arena"></label>
-        <label>Category
-          <select id="f-category">
-            <option value="">All categories</option>
-            <option>Concert</option>
-            <option>Conference</option>
-            <option>Sports</option>
-            <option>Theatre</option>
-            <option>Other</option>
-          </select>
-        </label>
-        <label>From date <input id="f-date-from" type="date"></label>
-        <label>To date <input id="f-date-to" type="date"></label>
-        <label>Min price <input id="f-min-price" type="number" min="0" step="0.01"></label>
-        <label>Max price <input id="f-max-price" type="number" min="0" step="0.01"></label>
-        <div class="filter-actions">
+      <div class="page-head">
+        <h2>Upcoming events</h2>
+        <p id="events-status" class="status"></p>
+      </div>
+
+      <form id="filters" class="filters">
+        <div class="search-bar">
+          <input id="f-name" type="search" placeholder="Search events by name" aria-label="Event name">
           <button type="submit" class="btn">Search</button>
-          <button type="button" id="filters-reset" class="btn btn-secondary">Reset</button>
+        </div>
+
+        <input type="hidden" id="f-category" value="">
+        <div class="chips-row">
+          <div class="chips" id="chips" role="group" aria-label="Category">
+            <button type="button" class="chip" data-category="" aria-pressed="true">All</button>
+            <button type="button" class="chip" data-category="Concert" aria-pressed="false">Concert</button>
+            <button type="button" class="chip" data-category="Conference" aria-pressed="false">Conference</button>
+            <button type="button" class="chip" data-category="Sports" aria-pressed="false">Sports</button>
+            <button type="button" class="chip" data-category="Theatre" aria-pressed="false">Theatre</button>
+            <button type="button" class="chip" data-category="Other" aria-pressed="false">Other</button>
+          </div>
+          <div class="chips-actions">
+            <button type="button" id="toggle-adv" class="link-btn" aria-expanded="false" aria-controls="adv">More filters</button>
+            <button type="button" id="filters-reset" class="link-btn">Clear filters</button>
+          </div>
+        </div>
+
+        <div id="adv" class="adv hidden">
+          <label>Venue <input id="f-venue" type="text" placeholder="e.g. Arena"></label>
+          <label>From date <input id="f-date-from" type="date"></label>
+          <label>To date <input id="f-date-to" type="date"></label>
+          <label>Lowest price <input id="f-min-price" type="number" min="0" step="0.01"></label>
+          <label>Highest price <input id="f-max-price" type="number" min="0" step="0.01"></label>
         </div>
       </form>
-      <p id="events-status" class="status"></p>
+
       <div id="events-list" class="grid"></div>
     </section>
 
     <!-- My bookings -->
     <section id="view-bookings" class="view hidden">
-      <h2>My bookings</h2>
-      <p id="bookings-status" class="status"></p>
+      <div class="page-head">
+        <h2>My bookings</h2>
+        <p id="bookings-status" class="status"></p>
+      </div>
       <div id="bookings-list" class="grid"></div>
     </section>
 
     <!-- Admin dashboard -->
     <section id="view-admin" class="view hidden">
-      <h2>Admin dashboard</h2>
-      <form id="event-form" class="card event-form">
+      <div class="page-head">
+        <h2>Manage events</h2>
+        <p id="admin-status" class="status"></p>
+      </div>
+
+      <form id="event-form" class="panel event-form">
         <h3 id="event-form-title">Create event</h3>
         <input type="hidden" id="ev-id">
         <label>Event code <input id="ev-code" type="text" required maxlength="50"></label>
@@ -116,20 +164,18 @@
         <label>Date and time <input id="ev-datetime" type="datetime-local" required></label>
         <label>Ticket price <input id="ev-price" type="number" min="0" step="0.01" required></label>
         <label>Total seats <input id="ev-seats" type="number" min="1" step="1" required></label>
-        <div class="filter-actions">
+        <div class="form-actions">
           <button type="submit" id="ev-submit" class="btn">Create event</button>
           <button type="button" id="ev-cancel-edit" class="btn btn-secondary hidden">Cancel edit</button>
         </div>
       </form>
 
-      <h3>Upcoming events</h3>
-      <p id="admin-status" class="status"></p>
       <div class="table-wrap">
         <table id="admin-table" class="table hidden">
           <thead>
             <tr>
-              <th>Code</th><th>Name</th><th>Date</th><th>Price</th>
-              <th>Seats (free / total)</th><th>Add seats</th><th>Actions</th>
+              <th>Code</th><th>Event</th><th>Date</th><th>Price</th>
+              <th>Seats free</th><th>Add seats</th><th>Actions</th>
             </tr>
           </thead>
           <tbody id="admin-body"></tbody>

@@ -63,7 +63,12 @@ function h(tag, attrs = {}, ...children) {
 }
 
 function money(amount) {
-  return `${CURRENCY}${Number(amount).toFixed(2)}`;
+  const n = Number(amount);
+  return `${CURRENCY}${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function plural(n, one, many) {
+  return `${n} ${n === 1 ? one : many}`;
 }
 
 // The API returns UTC datetimes without a "Z"; add it so the browser converts
@@ -82,6 +87,40 @@ function toLocalInputValue(iso) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+// Date block shown on the left stub of a ticket
+function stub(iso) {
+  const d = parseUtc(iso);
+  return h("div", { class: "ticket-stub" },
+    h("span", { class: "stub-month" }, d.toLocaleString(undefined, { month: "short" })),
+    h("span", { class: "stub-day" }, d.getDate()),
+    h("span", { class: "stub-weekday" }, d.toLocaleString(undefined, { weekday: "short" }))
+  );
+}
+
+function skeletons(count) {
+  return Array.from({ length: count }, () =>
+    h("div", { class: "ticket skeleton", "aria-hidden": "true" },
+      h("div", { class: "ticket-stub" }),
+      h("div", { class: "ticket-body" },
+        h("div", { class: "sk-line w60" }),
+        h("div", { class: "sk-line w40" }),
+        h("div", { class: "sk-line w80" })
+      )
+    )
+  );
+}
+
+function emptyState(title, text, actionLabel, onAction) {
+  return h("div", { class: "empty" },
+    h("h3", {}, title),
+    h("p", {}, text),
+    actionLabel ? h("button", { type: "button", class: "btn btn-secondary", onclick: onAction }, actionLabel) : ""
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Toast messages
+// ---------------------------------------------------------------------------
 let messageTimer = null;
 
 function showMessage(text, type = "info") {
@@ -89,7 +128,7 @@ function showMessage(text, type = "info") {
   box.textContent = text;
   box.className = `message ${type}`;
   clearTimeout(messageTimer);
-  if (type === "success") messageTimer = setTimeout(clearMessage, 5000);
+  messageTimer = setTimeout(clearMessage, type === "success" ? 5000 : 8000);
 }
 
 function clearMessage() {
@@ -98,6 +137,8 @@ function clearMessage() {
   box.textContent = "";
   box.className = "message hidden";
 }
+
+$("#message").addEventListener("click", clearMessage);
 
 async function withBusy(button, task) {
   button.disabled = true;
@@ -190,7 +231,9 @@ function showView(name) {
 function enterApp() {
   $("#nav").classList.remove("hidden");
   $("#userbox").classList.remove("hidden");
-  $("#user-label").textContent = `${currentUser.email} (${currentUser.role})`;
+  $("#avatar").textContent = (currentUser.email || "?").charAt(0).toUpperCase();
+  $("#user-name").textContent = currentUser.email;
+  $("#user-role").textContent = currentUser.role;
   $("#nav-admin").classList.toggle("hidden", !isAdmin());
   showView("events");
 }
@@ -253,7 +296,7 @@ $("#register-form").addEventListener("submit", (e) => {
     $("#register-form").reset();
     switchAuthPanel("login");
     $("#login-email").value = email;
-    showMessage("Registration successful. Please log in.", "success");
+    showMessage("Account created. Log in to start booking.", "success");
   });
 });
 
@@ -280,69 +323,126 @@ function filterQuery() {
   return params.toString();
 }
 
+function setCategory(value) {
+  $("#f-category").value = value;
+  document.querySelectorAll("#chips .chip").forEach((chip) =>
+    chip.setAttribute("aria-pressed", String(chip.dataset.category === value))
+  );
+}
+
+function resetFilters() {
+  $("#filters").reset();
+  setCategory(""); // the hidden category field is not cleared by form.reset()
+  loadEvents();
+}
+
 async function loadEvents() {
   const requestId = ++eventsRequestId;
   const list = $("#events-list");
   const status = $("#events-status");
-  status.textContent = "Loading events…";
-  list.replaceChildren();
+  const query = filterQuery();
+  status.textContent = "";
+  list.replaceChildren(...skeletons(3));
 
   try {
-    const query = filterQuery();
     const events = await api(`/api/events/search${query ? `?${query}` : ""}`);
     if (requestId !== eventsRequestId) return; // a newer search is already running
-    status.textContent = events.length ? "" : "No upcoming events match your search.";
+    if (events.length === 0) {
+      status.textContent = "";
+      list.replaceChildren(
+        query
+          ? emptyState("No events match your search", "Try a different name, or widen the date and price range.", "Clear filters", resetFilters)
+          : emptyState("No upcoming events yet", "New events show up here as soon as they are published.")
+      );
+      return;
+    }
+    status.textContent = plural(events.length, "event", "events");
     list.replaceChildren(...events.map(eventCard));
   } catch (err) {
     if (requestId !== eventsRequestId) return;
     status.textContent = "";
+    list.replaceChildren();
     handleError(err);
   }
 }
 
 function eventCard(ev) {
-  const soldOut = ev.available_seats === 0;
-  const qty = h("input", {
-    type: "number", min: 1, max: ev.available_seats, step: 1, value: 1,
-    disabled: soldOut, "aria-label": `Tickets for ${ev.name}`,
-  });
-  const total = h("span", { class: "total" }, money(ev.ticket_price));
-  qty.addEventListener("input", () => {
-    const n = Number(qty.value);
-    total.textContent = money(Number.isInteger(n) && n > 0 ? n * Number(ev.ticket_price) : 0);
-  });
+  const left = ev.available_seats;
+  const soldOut = left === 0;
+  const ratio = ev.total_seats ? left / ev.total_seats : 0;
+  const low = !soldOut && (left <= 10 || ratio <= 0.2);
 
-  const bookButton = h("button", { type: "button", class: "btn", disabled: soldOut }, soldOut ? "Sold out" : "Book");
+  const qty = h("input", {
+    type: "number", min: 1, max: Math.max(left, 1), step: 1, value: 1,
+    disabled: soldOut, "aria-label": `Number of tickets for ${ev.name}`,
+  });
+  const total = h("span", { class: "total" }, `Total ${money(ev.ticket_price)}`);
+
+  const refreshTotal = () => {
+    const n = Number(qty.value);
+    total.textContent = `Total ${money(Number.isInteger(n) && n > 0 ? n * Number(ev.ticket_price) : 0)}`;
+  };
+  qty.addEventListener("input", refreshTotal);
+
+  const step = (delta) => () => {
+    const next = Math.min(Math.max(1, (Number(qty.value) || 1) + delta), left);
+    qty.value = next;
+    refreshTotal();
+  };
+  const dec = h("button", { type: "button", "aria-label": "One fewer ticket", disabled: soldOut, onclick: step(-1) }, "−");
+  const inc = h("button", { type: "button", "aria-label": "One more ticket", disabled: soldOut, onclick: step(1) }, "+");
+
+  const bookButton = h("button", { type: "button", class: "btn", disabled: soldOut }, soldOut ? "Sold out" : "Book tickets");
   bookButton.addEventListener("click", () => {
     const tickets = Number(qty.value);
     if (!Number.isInteger(tickets) || tickets < 1) {
-      showMessage("Enter a whole number of tickets (at least 1).", "error");
+      showMessage("Enter a whole number of tickets, at least 1.", "error");
       return;
     }
-    if (tickets > ev.available_seats) {
-      showMessage(`Only ${ev.available_seats} seats are available.`, "error");
+    if (tickets > left) {
+      showMessage(`Only ${plural(left, "seat is", "seats are")} available.`, "error");
       return;
     }
     withBusy(bookButton, async () => {
       await api(`/api/events/${ev.id}/book`, { method: "POST", body: { tickets } });
-      showMessage(`Booked ${tickets} ticket(s) for ${ev.name}.`, "success");
+      showMessage(`Booked ${plural(tickets, "ticket", "tickets")} for ${ev.name}.`, "success");
       await loadEvents(); // refresh seat availability
     });
   });
 
-  return h("article", { class: "card item" },
-    h("h3", {}, ev.name),
-    h("p", {}, h("span", { class: "badge" }, ev.category)),
-    h("p", {}, `Venue: ${ev.venue}`),
-    h("p", {}, `When: ${formatDate(ev.event_datetime)}`),
-    h("p", {}, "Price: ", h("span", { class: "price" }, money(ev.ticket_price)), " per ticket"),
-    h("p", {}, `Seats available: ${ev.available_seats} of ${ev.total_seats}`),
-    h("div", { class: "book-row" }, qty, total, bookButton)
+  const seatLabel = soldOut ? "Sold out" : low ? `Only ${left} left` : `${left} seats left`;
+
+  return h("article", { class: `ticket cat-${ev.category}` },
+    stub(ev.event_datetime),
+    h("div", { class: "ticket-body" },
+      h("span", { class: "pill" }, ev.category),
+      h("h3", {}, ev.name),
+      h("p", { class: "venue" }, ev.venue),
+      h("p", { class: "when" }, formatDate(ev.event_datetime)),
+      h("p", { class: "price-line" }, h("strong", {}, money(ev.ticket_price)), " per ticket"),
+      h("div", { class: `seats${low || soldOut ? " low" : ""}` }, h("span", {}, seatLabel), h("span", {}, `of ${ev.total_seats}`)),
+      h("div", { class: `meter${low || soldOut ? " low" : ""}` }, h("span", { style: `width:${Math.round(ratio * 100)}%` })),
+      h("div", { class: "ticket-foot" }, h("div", { class: "stepper" }, dec, qty, inc), total, bookButton)
+    )
   );
 }
 
 $("#filters").addEventListener("submit", (e) => { e.preventDefault(); loadEvents(); });
-$("#filters-reset").addEventListener("click", () => { $("#filters").reset(); loadEvents(); });
+$("#filters-reset").addEventListener("click", resetFilters);
+
+$("#chips").addEventListener("click", (e) => {
+  const chip = e.target.closest(".chip");
+  if (!chip) return;
+  setCategory(chip.dataset.category);
+  loadEvents();
+});
+
+$("#toggle-adv").addEventListener("click", (e) => {
+  const panel = $("#adv");
+  const open = panel.classList.toggle("hidden") === false;
+  e.currentTarget.setAttribute("aria-expanded", String(open));
+  e.currentTarget.textContent = open ? "Fewer filters" : "More filters";
+});
 
 // ---------------------------------------------------------------------------
 // My bookings page
@@ -350,15 +450,21 @@ $("#filters-reset").addEventListener("click", () => { $("#filters").reset(); loa
 async function loadBookings() {
   const list = $("#bookings-list");
   const status = $("#bookings-status");
-  status.textContent = "Loading your bookings…";
-  list.replaceChildren();
+  status.textContent = "";
+  list.replaceChildren(...skeletons(2));
 
   try {
     const bookings = await api("/api/bookings/me");
-    status.textContent = bookings.length ? "" : "You have no bookings yet.";
+    if (bookings.length === 0) {
+      list.replaceChildren(
+        emptyState("No bookings yet", "Tickets you book will show up here.", "Browse events", () => showView("events"))
+      );
+      return;
+    }
+    status.textContent = plural(bookings.length, "booking", "bookings");
     list.replaceChildren(...bookings.map(bookingCard));
   } catch (err) {
-    status.textContent = "";
+    list.replaceChildren();
     handleError(err);
   }
 }
@@ -368,28 +474,31 @@ function bookingCard(b) {
   const total = Number(b.event.ticket_price) * b.tickets;
 
   const children = [
+    h("span", { class: `pill ${b.status}` }, b.status === "confirmed" ? "Confirmed" : "Cancelled"),
     h("h3", {}, b.event.name),
-    h("p", {}, h("span", { class: `badge ${b.status}` }, b.status)),
-    h("p", {}, `Venue: ${b.event.venue}`),
-    h("p", {}, `Event date: ${formatDate(b.event.event_datetime)}`),
-    h("p", {}, `Tickets: ${b.tickets}`),
-    h("p", {}, "Total: ", h("span", { class: "price" }, money(total))),
-    h("p", { class: "muted" }, `Booked on ${formatDate(b.booking_date)}`),
+    h("p", { class: "venue" }, b.event.venue),
+    h("p", { class: "when" }, formatDate(b.event.event_datetime)),
+    h("p", { class: "price-line" }, h("strong", {}, plural(b.tickets, "ticket", "tickets")), `, ${money(total)} in total`),
+    h("p", { class: "small" }, `Booked on ${formatDate(b.booking_date)}`),
   ];
 
   if (!cancelled) {
     const cancelButton = h("button", { type: "button", class: "btn btn-danger btn-small" }, "Cancel booking");
     cancelButton.addEventListener("click", () => {
-      if (!confirm(`Cancel your booking of ${b.tickets} ticket(s) for ${b.event.name}?`)) return;
+      if (!confirm(`Cancel your booking of ${plural(b.tickets, "ticket", "tickets")} for ${b.event.name}?`)) return;
       withBusy(cancelButton, async () => {
         await api(`/api/bookings/${b.id}/cancel`, { method: "POST" });
         showMessage("Booking cancelled. Your seats were released.", "success");
         await loadBookings();
       });
     });
-    children.push(h("div", { class: "book-row" }, cancelButton));
+    children.push(h("div", { class: "ticket-foot" }, cancelButton));
   }
-  return h("article", { class: "card item" }, ...children);
+
+  return h("article", { class: `ticket cat-${b.event.category}${cancelled ? " is-cancelled" : ""}` },
+    stub(b.event.event_datetime),
+    h("div", { class: "ticket-body" }, ...children)
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -405,8 +514,14 @@ async function loadAdminEvents() {
 
   try {
     const events = await api("/api/events");
-    status.textContent = events.length ? "" : "No upcoming events yet. Create one above.";
-    table.classList.toggle("hidden", events.length === 0);
+    if (events.length === 0) {
+      status.textContent = "No upcoming events yet. Create the first one above.";
+      return;
+    }
+    const totalSeats = events.reduce((sum, e) => sum + e.total_seats, 0);
+    const freeSeats = events.reduce((sum, e) => sum + e.available_seats, 0);
+    status.textContent = `${plural(events.length, "upcoming event", "upcoming events")}, ${totalSeats - freeSeats} of ${totalSeats} seats booked`;
+    table.classList.remove("hidden");
     body.replaceChildren(...events.map(adminRow));
   } catch (err) {
     status.textContent = "";
@@ -416,16 +531,16 @@ async function loadAdminEvents() {
 
 function adminRow(ev) {
   const seatsInput = h("input", { type: "number", min: 1, step: 1, value: 10, "aria-label": `Seats to add to ${ev.name}` });
-  const addButton = h("button", { type: "button", class: "btn btn-small" }, "Add");
+  const addButton = h("button", { type: "button", class: "btn btn-small" }, "Add seats");
   addButton.addEventListener("click", () => {
     const seats = Number(seatsInput.value);
     if (!Number.isInteger(seats) || seats < 1) {
-      showMessage("Enter a whole number of seats (at least 1).", "error");
+      showMessage("Enter a whole number of seats, at least 1.", "error");
       return;
     }
     withBusy(addButton, async () => {
       await api(`/api/events/${ev.id}/add-seats`, { method: "POST", body: { seats } });
-      showMessage(`Added ${seats} seats to ${ev.name}.`, "success");
+      showMessage(`Added ${plural(seats, "seat", "seats")} to ${ev.name}.`, "success");
       await loadAdminEvents();
     });
   });
@@ -449,7 +564,7 @@ function adminRow(ev) {
     h("td", {}, ev.name),
     h("td", {}, formatDate(ev.event_datetime)),
     h("td", {}, money(ev.ticket_price)),
-    h("td", {}, `${ev.available_seats} / ${ev.total_seats}`),
+    h("td", {}, `${ev.available_seats} of ${ev.total_seats}`),
     h("td", {}, h("div", { class: "seats-cell" }, seatsInput, addButton)),
     h("td", {}, h("div", { class: "row-actions" }, editButton, deleteButton))
   );
@@ -474,7 +589,7 @@ function startEdit(ev) {
   $("#ev-datetime").value = toLocalInputValue(ev.event_datetime);
   $("#ev-price").value = Number(ev.ticket_price).toFixed(2);
   $("#ev-seats").value = ev.total_seats;
-  $("#event-form-title").textContent = `Edit event: ${ev.event_code}`;
+  $("#event-form-title").textContent = `Edit ${ev.event_code}`;
   $("#ev-submit").textContent = "Save changes";
   $("#ev-cancel-edit").classList.remove("hidden");
   $("#event-form").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -499,7 +614,7 @@ $("#event-form").addEventListener("submit", (e) => {
 
     if (editingId) {
       await api(`/api/events/${editingId}`, { method: "PUT", body: payload });
-      showMessage("Event updated.", "success");
+      showMessage("Changes saved.", "success");
     } else {
       await api("/api/events", {
         method: "POST",
